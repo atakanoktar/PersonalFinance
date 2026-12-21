@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Net Worth</title>
+<title>Personal finance</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -46,7 +46,8 @@ input,select{font:inherit;color:var(--text);background:var(--field);border:1px s
 svg#ch{width:100%;height:auto;display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .bar{margin:8px 0}.bl{display:flex;justify-content:space-between;font-size:14px;margin-bottom:3px}
 .track{height:8px;background:var(--bg);border-radius:6px;overflow:hidden}
-h1{color:var(--text);letter-spacing:-.01em}.track i{display:block;height:100%;background:var(--accent);border-radius:6px}
+h1{color:var(--text);letter-spacing:-.01em}
+.row.sub{border-top:0;padding-top:0;margin-top:-4px}.track i{display:block;height:100%;background:var(--accent);border-radius:6px}
 .track.l i{background:var(--bad)}
 .sticky{position:sticky;top:calc(6px + env(safe-area-inset-top));z-index:2}
 .split{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -107,16 +108,18 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 function series() {
   const snaps = [...S.snapshots].sort((a, b) => (a.date < b.date ? -1 : 1));
   const byId = {}; S.accounts.forEach((a) => (byId[a.id] = a));
-  const last = {}, out = [];
+  const last = {}, lastInv = {}, out = [];
   for (const sn of snaps) {
     Object.assign(last, sn.balances);
+    if (sn.invested) Object.assign(lastInv, sn.invested);
     let assets = 0, liab = 0; const bal = {};
     for (const id in last) {
       const a = byId[id]; if (!a) continue;
       const v = +last[id] || 0; bal[id] = v;
       if (a.type === 'asset') assets += v; else liab += v;
     }
-    out.push({ date: sn.date, assets, liab, net: assets - liab, bal });
+    const inv = {}; for (const id in lastInv) { if (byId[id]) inv[id] = +lastInv[id] || 0; }
+    out.push({ date: sn.date, assets, liab, net: assets - liab, bal, inv });
   }
   return out;
 }
@@ -185,6 +188,9 @@ function viewHome() {
     if (L.net < goal && span >= 2) { const rate = (L.net - f.net) / span; if (rate > 0) { const m = Math.ceil((goal - L.net) / rate); const d = new Date(); d.setMonth(d.getMonth() + m); eta = `<p class="muted" style="margin:8px 0 0">At your average pace of ${money(rate)}/month: around ${d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}.</p>`; } }
     goalCard = `<div class="card"><h2>Goal</h2><div class="bl"><span>${money(L.net)} of ${money(goal)}</span><span>${Math.round(pr * 100)}%</span></div><div class="track"><i style="width:${(pr * 100).toFixed(1)}%"></i></div>${L.net >= goal ? '<p class="good" style="margin:8px 0 0">Goal reached 🎉</p>' : eta}</div>`;
   }
+  let pv = 0, pp = 0, pn = 0;
+  S.accounts.forEach((a) => { if (a.type === 'asset' && L.inv[a.id] !== undefined && L.bal[a.id] !== undefined) { pv += L.bal[a.id]; pp += L.inv[a.id]; pn++; } });
+  const perf = pn ? `<div class="card"><h2>Investment growth</h2><div class="${pv - pp >= 0 ? 'good' : 'bad'}" style="font-size:26px;font-weight:700">${money(pv - pp, true)}${pp ? ' <span style="font-size:15px;font-weight:600">(' + (((pv - pp) / pp) * 100).toFixed(1) + '%)</span>' : ''}</div><p class="muted" style="margin:4px 0 0">${money(pv)} today vs ${money(pp)} paid in</p></div>` : '';
   const catRows = (type, tot, cls) => {
     const g = {}; S.accounts.filter((a) => a.type === type).forEach((a) => { g[a.category] = (g[a.category] || 0) + (L.bal[a.id] || 0); });
     return Object.entries(g).filter((e) => e[1] !== 0).sort((a, b) => b[1] - a[1]).map((e) => `<div class="bar"><div class="bl"><span>${esc(e[0])}</span><span>${money(e[1])}</span></div><div class="track ${cls}"><i style="width:${tot > 0 ? Math.max(2, (Math.abs(e[1]) / tot) * 100).toFixed(1) : 0}%"></i></div></div>`).join('');
@@ -193,13 +199,15 @@ function viewHome() {
     const as = S.accounts.filter((a) => a.type === type && L.bal[a.id] !== undefined); if (!as.length) return '';
     return `<div class="card"><h2>${type === 'asset' ? 'Assets' : 'Liabilities'} · ${money(type === 'asset' ? L.assets : L.liab)}</h2>` + as.sort((a, b) => L.bal[b.id] - L.bal[a.id]).map((a) => {
       let d = ''; if (P && P.bal[a.id] !== undefined) { const x = L.bal[a.id] - P.bal[a.id]; if (Math.round(x)) { const good = type === 'asset' ? x > 0 : x < 0; d = `<small class="${good ? 'good' : 'bad'}">${money(x, true)}</small>`; } }
-      return `<div class="row"><span>${esc(a.name)}<small class="muted">${esc(a.category)}</small></span><span class="amt">${money(L.bal[a.id])}${d}</span></div>`;
+      let g = '';
+      if (type === 'asset' && L.inv[a.id] !== undefined) { const gain = L.bal[a.id] - L.inv[a.id]; g = `<small class="muted">Paid in ${money(L.inv[a.id])} · <span class="${gain >= 0 ? 'good' : 'bad'}">${money(gain, true)}</span></small>`; }
+      return `<div class="row"><span>${esc(a.name)}<small class="muted">${esc(a.category)}</small>${g}</span><span class="amt">${money(L.bal[a.id])}${d}</span></div>`;
     }).join('') + '</div>';
   };
   return `<h1>Net Worth</h1><div class="card center"><div class="muted">As of ${fdate(L.date)}</div><div class="big">${money(L.net)}</div>${delta}</div>
     <div class="card"><div id="tip"></div>${chartSVG(pts)}<div class="chips">${chips}</div></div>
     <div class="split"><div class="card"><h2>Assets</h2><div style="font-size:20px;font-weight:600">${money(L.assets)}</div></div><div class="card"><h2>Liabilities</h2><div style="font-size:20px;font-weight:600">${money(L.liab)}</div></div></div>
-    ${goalCard}
+    ${perf}${goalCard}
     <div class="card"><h2>Where your assets are</h2>${catRows('asset', L.assets, '') || '<p class="muted">Nothing yet.</p>'}</div>
     ${L.liab ? `<div class="card"><h2>What you owe</h2>${catRows('liability', L.liab, 'l')}</div>` : ''}
     ${acctRows('asset')}${acctRows('liability')}`;
@@ -207,9 +215,11 @@ function viewHome() {
 
 function viewUpdate() {
   if (!S.accounts.length) return `<h1>Check-in</h1><div class="card center"><p class="muted">Add the accounts you want to track first.</p><button class="btn" data-go="accounts">Add accounts</button></div>`;
-  const ser = series(), latest = ser.length ? ser[ser.length - 1].bal : {};
+  const ser = series(), latest = ser.length ? ser[ser.length - 1].bal : {}, linv = ser.length ? ser[ser.length - 1].inv : {};
   const ex = S.snapshots.find((s) => s.date === upDate);
-  const rows = (type) => { const as = S.accounts.filter((a) => a.type === type); if (!as.length) return ''; return `<div class="card"><h2>${type === 'asset' ? 'Assets' : 'Liabilities (enter what you owe)'}</h2>` + as.map((a) => { const v = ex && ex.balances[a.id] !== undefined ? ex.balances[a.id] : latest[a.id]; return `<label class="row"><span>${esc(a.name)}<small class="muted">${esc(a.category)}</small></span><input inputmode="decimal" data-bal="${a.id}" value="${v === undefined ? '' : v}" placeholder="0"></label>`; }).join('') + '</div>'; };
+  const rows = (type) => { const as = S.accounts.filter((a) => a.type === type); if (!as.length) return ''; return `<div class="card"><h2>${type === 'asset' ? 'Assets' : 'Liabilities (enter what you owe)'}</h2>` + as.map((a) => { const v = ex && ex.balances[a.id] !== undefined ? ex.balances[a.id] : latest[a.id]; const hasInv = a.type === 'asset' && (a.category === 'Investments' || a.category === 'Pension');
+      const iv = ex && ex.invested && ex.invested[a.id] !== undefined ? ex.invested[a.id] : linv[a.id];
+      return `<label class="row"><span>${esc(a.name)}<small class="muted">${esc(a.category)}</small></span><input inputmode="decimal" data-bal="${a.id}" value="${v === undefined ? '' : v}" placeholder="0"></label>` + (hasInv ? `<label class="row sub"><span class="muted" style="font-size:13px">Paid in so far (optional)</span><input inputmode="decimal" data-inv="${a.id}" value="${iv === undefined ? '' : iv}" placeholder="0"></label>` : ''); }).join('') + '</div>'; };
   return `<h1>Check-in</h1>
     <div class="card"><label class="lbl" for="updDate">Date</label><input type="date" id="updDate" value="${upDate}"><p class="muted" style="margin:0;font-size:13px">${ex ? 'You already have a check-in on this date. Saving will replace it.' : 'Balances are pre-filled from your last check-in. Just change what moved.'}</p></div>
     <div class="card center sticky"><div class="muted">Net worth</div><div class="big" id="pv"></div></div>
@@ -227,7 +237,9 @@ function saveUpdate() {
   document.querySelectorAll('[data-bal]').forEach((i) => { let v = num(i.value); if (v === null) return; const a = S.accounts.find((x) => x.id === i.dataset.bal); if (a && a.type === 'liability') v = Math.abs(v); b[i.dataset.bal] = v; });
   if (!Object.keys(b).length) { toast('Enter at least one balance'); return; }
   const ex = S.snapshots.find((s) => s.date === upDate);
-  if (ex) ex.balances = Object.assign(ex.balances, b); else S.snapshots.push({ date: upDate, balances: b });
+  const inv = {}; document.querySelectorAll('[data-inv]').forEach((i) => { const v = num(i.value); if (v !== null) inv[i.dataset.inv] = Math.abs(v); });
+  if (ex) { ex.balances = Object.assign(ex.balances, b); if (Object.keys(inv).length) ex.invested = Object.assign(ex.invested || {}, inv); }
+  else { const sn = { date: upDate, balances: b }; if (Object.keys(inv).length) sn.invested = inv; S.snapshots.push(sn); }
   save(); tab = 'home'; render(); toast('Check-in saved');
 }
 
@@ -273,7 +285,7 @@ document.addEventListener('click', (e) => {
       a.name = name; a.type = $('#eType').value; a.category = $('#eCat').value; editId = null; save(); render(); break; }
     case 'delacct': {
       const a = S.accounts.find((x) => x.id === id); if (!a || !confirm('Delete "' + a.name + '" and all of its history?')) return;
-      S.accounts = S.accounts.filter((x) => x.id !== id); S.snapshots.forEach((s) => delete s.balances[id]);
+      S.accounts = S.accounts.filter((x) => x.id !== id); S.snapshots.forEach((s) => { delete s.balances[id]; if (s.invested) delete s.invested[id]; });
       S.snapshots = S.snapshots.filter((s) => Object.keys(s.balances).length); save(); render(); break; }
     case 'savesettings': S.settings.currency = $('#sCur').value.trim(); S.settings.goal = num($('#sGoal').value) || 0; save(); toast('Saved'); break;
     case 'export': exportData(); break;
@@ -306,12 +318,14 @@ async function exportData() {
 /* ---------- CSV import ---------- */
 function parseCSV(t) {
   if (t.charCodeAt(0) === 0xFEFF) t = t.slice(1);
+  const first = t.split(/\r?\n/)[0] || '';
+  const delim = first.split('\t').length > first.split(',').length ? '\t' : ',';
   const rows = []; let r = [], f = '', q = false;
   for (let i = 0; i < t.length; i++) {
     const c = t[i];
     if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
     else if (c === '"') q = true;
-    else if (c === ',') { r.push(f); f = ''; }
+    else if (c === delim) { r.push(f); f = ''; }
     else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; r.push(f); rows.push(r); r = []; f = ''; }
     else f += c;
   }
@@ -336,11 +350,26 @@ function guessCat(n, t) {
   n = n.toLowerCase();
   if (t === 'liability') { if (/mortgage/.test(n)) return 'Mortgage'; if (/card|credit/.test(n)) return 'Credit card'; if (/loan|student|car|finance/.test(n)) return 'Loan'; return 'Other'; }
   if (/pension|sipp|401|retire/.test(n)) return 'Pension';
-  if (/cash isa|saving|premium bond|bond/.test(n)) return 'Savings';
+  if (/cash isa|lisa|saving|premium bond|bond/.test(n)) return 'Savings';
   if (/isa|invest|stock|share|fund|etf|crypto|bitcoin|brokerage|trading|vanguard|hargreaves/.test(n)) return 'Investments';
   if (/house|home|property|flat|apartment|land/.test(n)) return 'Property';
   if (/current|checking|cash|account|wallet|bank/.test(n)) return 'Cash';
   return 'Other';
+}
+/* "Long" layout: one row per account per date, e.g. Month | Asset | Total | Invested Value */
+function longCols(rows, dc, width, isD) {
+  const dr = rows.filter((r) => isD(r[dc]));
+  const distinct = new Set(dr.map((r) => parseDate(r[dc]))).size;
+  if (dr.length < distinct * 1.5) return null;
+  let nameCol = -1;
+  for (let i = 0; i < width; i++) { if (i === dc) continue; const t = dr.filter((r) => r[i] && r[i].trim() && num(r[i]) === null).length; if (t > dr.length * 0.6) { nameCol = i; break; } }
+  if (nameCol < 0) return null;
+  const fr = rows.findIndex((r) => isD(r[dc])), header = fr > 0 ? rows[fr - 1] : [], hd = (i) => (header[i] || '').trim();
+  let invCol = -1, valCol = -1;
+  for (let i = 0; i < width; i++) if (i !== dc && i !== nameCol && invCol < 0 && /invest|paid|contrib|cost|deposit/i.test(hd(i))) invCol = i;
+  for (let i = 0; i < width; i++) if (i !== dc && i !== nameCol && i !== invCol && valCol < 0 && /total|balance|value|amount/i.test(hd(i))) valCol = i;
+  if (valCol < 0) for (let i = 0; i < width; i++) if (i !== dc && i !== nameCol && i !== invCol && valCol < 0 && dr.some((r) => num(r[i]) !== null)) valCol = i;
+  return valCol < 0 ? null : { dr, nameCol, invCol, valCol };
 }
 function importGrid(rows) {
   const isD = (c) => parseDate(c) !== null;
@@ -350,9 +379,16 @@ function importGrid(rows) {
   for (let c = 0; c < Math.min(4, width); c++) { const n = rows.filter((r) => isD(r[c])).length; if (n > dcnt) { dcnt = n; dc = c; } }
   if (hc < 2 && dcnt < 2) { alert('I could not find a row or column of dates in that file. Dates like 2024-01-31, 31/01/2024 or Jan 2024 work. Make sure you exported the tab that holds your balances.'); return; }
   const skip = /^(total|net\s*worth|net\b|assets?\b|liabilit|change|growth|%|difference|diff|month|date)/i;
-  const data = {}, info = {};
+  const data = {}, info = {}, invd = {};
   const put = (d, name, v) => { if (!data[d]) data[d] = {}; data[d][name] = v; if (!info[name]) info[name] = { neg: 0, pos: 0 }; info[name][v < 0 ? 'neg' : 'pos']++; };
-  if (hc >= dcnt) {
+  const lg = hc < dcnt ? longCols(rows, dc, width, isD) : null;
+  if (lg) {
+    lg.dr.forEach((r) => {
+      const d = parseDate(r[dc]), name = (r[lg.nameCol] || '').trim(); if (!name || skip.test(name)) return;
+      const v = num(r[lg.valCol]); if (v === null) return; put(d, name, v);
+      if (lg.invCol >= 0) { const iv = num(r[lg.invCol]); if (iv !== null) { if (!invd[d]) invd[d] = {}; invd[d][name] = iv; } }
+    });
+  } else if (hc >= dcnt) {
     const dateCols = []; rows[hr].forEach((c, i) => { const d = parseDate(c); if (d) dateCols.push([i, d]); });
     const first = dateCols[0][0];
     for (let r = hr + 1; r < rows.length; r++) {
@@ -378,6 +414,7 @@ function importGrid(rows) {
   dates.forEach((d) => {
     let sn = S.snapshots.find((s) => s.date === d); if (!sn) { sn = { date: d, balances: {} }; S.snapshots.push(sn); }
     for (const n in data[d]) { const a = idOf[n]; sn.balances[a.id] = a.type === 'liability' ? Math.abs(data[d][n]) : data[d][n]; }
+    if (invd[d]) { sn.invested = sn.invested || {}; for (const n in invd[d]) sn.invested[idOf[n].id] = invd[d][n]; }
   });
   save(); tab = 'home'; render(); toast('Imported ' + names.length + ' accounts');
 }
