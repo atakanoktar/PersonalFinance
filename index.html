@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Net Worth</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Net Worth">
+<meta name="theme-color" content="#EAF3FA">
+<style>
+:root{--bg:#EAF3FA;--card:#FFFFFF;--text:#17324D;--muted:#64788A;--line:#DCE8F2;--field:#F3F8FC;--accent:#287CB5;--good:#168568;--bad:#B5483F;--tab:rgba(255,255,255,.94);color-scheme:light}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+main{max-width:640px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 16px 16px}
+h1{font-size:26px;margin:4px 0 14px}
+h2{font-size:15px;margin:0 0 10px;color:var(--muted);font-weight:600;letter-spacing:.02em;text-transform:uppercase}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px;margin-bottom:14px;box-shadow:0 1px 2px rgba(23,50,77,.04),0 6px 18px rgba(23,50,77,.05)}
+.center{text-align:center}
+.muted{color:var(--muted)}
+small.muted{display:block;font-size:12px}
+.big{font-size:46px;font-weight:700;letter-spacing:-.025em;line-height:1.1;margin:2px 0 6px}
+.good{color:var(--good)}.bad{color:var(--bad)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row input{width:140px;text-align:right}
+.row .amt{text-align:right;font-variant-numeric:tabular-nums}
+input,select{font:inherit;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:12px;padding:11px 12px;width:100%;margin-bottom:8px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lbl{display:block;font-size:13px;color:var(--muted);margin:0 0 4px}
+.btn{font:inherit;font-weight:600;background:var(--accent);color:#fff;border:0;border-radius:12px;padding:12px 16px;width:100%;margin-top:4px}
+.btn.ghost{background:transparent;color:var(--accent);border:1px solid var(--line)}
+.btn.danger{background:transparent;color:var(--bad);border:1px solid var(--line)}
+.btn+.btn{margin-top:8px}
+.link{font:inherit;background:none;border:0;color:var(--accent);padding:4px 6px}
+.link.bad{color:var(--bad)}
+.chips{display:flex;gap:6px;justify-content:center;margin-top:8px}
+.chips button{font:inherit;font-size:13px;border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:999px;padding:5px 12px}
+.chips button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+#tip{min-height:22px;font-size:14px;color:var(--muted);margin-bottom:4px}
+#tip b{color:var(--text)}
+svg#ch{width:100%;height:auto;display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.bar{margin:8px 0}.bl{display:flex;justify-content:space-between;font-size:14px;margin-bottom:3px}
+.track{height:8px;background:var(--bg);border-radius:6px;overflow:hidden}
+h1{color:var(--text);letter-spacing:-.01em}.track i{display:block;height:100%;background:var(--accent);border-radius:6px}
+.track.l i{background:var(--bad)}
+.sticky{position:sticky;top:calc(6px + env(safe-area-inset-top));z-index:2}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--tab);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border:0;color:var(--muted);padding:9px 0 8px;font:inherit;font-size:11px}
+nav button span{display:block;font-size:20px;line-height:1.1}
+nav button.on{color:var(--accent)}
+#toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#17324D;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
+#toast.on{opacity:1}
+p{margin:0 0 10px}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav">
+  <button data-go="home"><span>◔</span>Home</button>
+  <button data-go="update"><span>✎</span>Check-in</button>
+  <button data-go="accounts"><span>☰</span>Accounts</button>
+  <button data-go="settings"><span>⚙</span>Settings</button>
+</nav>
+<div id="toast"></div>
+<input type="file" id="fJson" accept=".json,application/json" hidden>
+<input type="file" id="fCsv" accept=".csv,text/csv,text/plain" hidden>
+<script>
+'use strict';
+/* ---------- state ---------- */
+const KEY = 'networth.v1';
+const ASSET_CATS = ['Cash', 'Savings', 'Investments', 'Pension', 'Property', 'Other'];
+const LIAB_CATS = ['Mortgage', 'Loan', 'Credit card', 'Other'];
+let S = load();
+let tab = 'home', range = '1Y', editId = null, upDate = today(), CH = null;
+
+function load() {
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.accounts) && Array.isArray(s.snapshots)) { s.settings = s.settings || { currency: '£', goal: 0 }; return s; } } catch (e) {}
+  return { settings: { currency: '£', goal: 0 }, accounts: [], snapshots: [] };
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { alert('Could not save: storage is full or blocked.'); } }
+
+/* ---------- helpers ---------- */
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 9);
+function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function today() { return ymd(new Date()); }
+function money(n, sign) { const c = (S.settings && S.settings.currency) || ''; const v = Math.round(Math.abs(n)).toLocaleString('en-GB'); return (n < 0 ? '-' : (sign && n > 0 ? '+' : '')) + c + v; }
+function compact(n) { const a = Math.abs(n), c = S.settings.currency || ''; const s = a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'm' : a >= 1e3 ? (a / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'k' : String(Math.round(a)); return (n < 0 ? '-' : '') + c + s; }
+function fdate(iso, short) { const p = iso.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('en-GB', short ? { month: 'short', year: '2-digit' } : { day: 'numeric', month: 'short', year: 'numeric' }); }
+function num(s) {
+  s = String(s == null ? '' : s).trim();
+  if (!s || /^[-–—]$/.test(s)) return null;
+  const neg = /^\(.*\)$/.test(s) || /^[-−–]/.test(s.replace(/^[£$€\s]+/, ''));
+  const n = parseFloat(s.replace(/[^0-9.]/g, ''));
+  return isNaN(n) ? null : (neg ? -n : n);
+}
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2200); }
+
+/* ---------- net worth maths ---------- */
+function series() {
+  const snaps = [...S.snapshots].sort((a, b) => (a.date < b.date ? -1 : 1));
+  const byId = {}; S.accounts.forEach((a) => (byId[a.id] = a));
+  const last = {}, out = [];
+  for (const sn of snaps) {
+    Object.assign(last, sn.balances);
+    let assets = 0, liab = 0; const bal = {};
+    for (const id in last) {
+      const a = byId[id]; if (!a) continue;
+      const v = +last[id] || 0; bal[id] = v;
+      if (a.type === 'asset') assets += v; else liab += v;
+    }
+    out.push({ date: sn.date, assets, liab, net: assets - liab, bal });
+  }
+  return out;
+}
+
+/* ---------- chart ---------- */
+function chartSVG(pts) {
+  if (pts.length < 2) { CH = null; return '<p class="muted center">Record at least two check-ins to see your trend.</p>'; }
+  const W = 340, H = 190, pl = 6, pr = 6, pt = 14, pb = 22;
+  let min = Math.min(...pts.map((p) => p.net)), max = Math.max(...pts.map((p) => p.net));
+  if (min === max) { min -= 1; max += 1; }
+  const pad = (max - min) * 0.1; min -= pad; max += pad;
+  const t0 = new Date(pts[0].date).getTime(), t1 = new Date(pts[pts.length - 1].date).getTime();
+  const xs = pts.map((p) => pl + ((new Date(p.date).getTime() - t0) / (t1 - t0 || 1)) * (W - pl - pr));
+  const ys = pts.map((p) => pt + (1 - (p.net - min) / (max - min)) * (H - pt - pb));
+  CH = { xs, ys, W };
+  const line = xs.map((x, i) => (i ? 'L' : 'M') + x.toFixed(1) + ' ' + ys[i].toFixed(1)).join(' ');
+  const area = line + ' L' + xs[xs.length - 1].toFixed(1) + ' ' + (H - pb) + ' L' + xs[0].toFixed(1) + ' ' + (H - pb) + ' Z';
+  const grid = [max, (max + min) / 2, min].map((v) => {
+    const y = pt + (1 - (v - min) / (max - min)) * (H - pt - pb);
+    return `<line x1="0" x2="${W}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--line)" stroke-width="1"/><text x="${pl}" y="${(y - 3).toFixed(1)}" font-size="9" fill="var(--muted)">${compact(v)}</text>`;
+  }).join('');
+  return `<svg id="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="Net worth over time">
+    <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".35"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
+    ${grid}<path d="${area}" fill="url(#g)"/><path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+    <line id="cur" y1="${pt}" y2="${H - pb}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3" style="display:none"/>
+    <circle id="dot" r="4.5" fill="var(--accent)" stroke="var(--card)" stroke-width="2" style="display:none"/>
+    <text x="${pl}" y="${H - 6}" font-size="9" fill="var(--muted)">${fdate(pts[0].date, true)}</text>
+    <text x="${W - pr}" y="${H - 6}" font-size="9" fill="var(--muted)" text-anchor="end">${fdate(pts[pts.length - 1].date, true)}</text></svg>`;
+}
+function bindChart(pts) {
+  const svg = $('#ch'), tip = $('#tip'); if (!svg || !CH) return;
+  const show = (bi) => {
+    const cur = svg.querySelector('#cur'), dot = svg.querySelector('#dot');
+    cur.setAttribute('x1', CH.xs[bi]); cur.setAttribute('x2', CH.xs[bi]); cur.style.display = '';
+    dot.setAttribute('cx', CH.xs[bi]); dot.setAttribute('cy', CH.ys[bi]); dot.style.display = '';
+    tip.innerHTML = '<b>' + money(pts[bi].net) + '</b> · ' + fdate(pts[bi].date);
+  };
+  const mv = (e) => {
+    const r = svg.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * CH.W;
+    let bi = 0, bd = 1e9; CH.xs.forEach((v, i) => { const d = Math.abs(v - x); if (d < bd) { bd = d; bi = i; } });
+    show(bi);
+  };
+  svg.addEventListener('pointermove', mv); svg.addEventListener('pointerdown', mv);
+  tip.innerHTML = '<b>' + money(pts[pts.length - 1].net) + '</b> · ' + fdate(pts[pts.length - 1].date);
+}
+
+/* ---------- views ---------- */
+function viewHome() {
+  const ser = series();
+  if (!ser.length) return `<h1>Net Worth</h1><div class="card center"><h2>Welcome</h2>
+    <p class="muted">Import your Google Sheet as a CSV, or add accounts and record your first balances.</p>
+    <button class="btn" data-go="settings">Import from my sheet</button>
+    <button class="btn ghost" data-go="accounts">Add accounts manually</button>
+    <button class="btn ghost" data-act="demo">Try with demo data</button></div>`;
+  const L = ser[ser.length - 1], P = ser[ser.length - 2];
+  const months = { '6M': 6, '1Y': 12, '3Y': 36, 'All': 0 }[range];
+  let pts = ser;
+  if (months) { const p = L.date.split('-').map(Number); const cs = ymd(new Date(p[0], p[1] - 1 - months, p[2])); const f = ser.filter((x) => x.date >= cs); if (f.length >= 2) pts = f; }
+  let delta = '';
+  if (P) { const d = L.net - P.net, pct = P.net ? (d / Math.abs(P.net)) * 100 : 0; delta = `<div class="${d >= 0 ? 'good' : 'bad'}">${d >= 0 ? '▲' : '▼'} ${money(Math.abs(d))} (${pct.toFixed(1)}%) <span class="muted">since ${fdate(P.date)}</span></div>`; }
+  const chips = ['6M', '1Y', '3Y', 'All'].map((r) => `<button data-range="${r}" class="${r === range ? 'on' : ''}">${r}</button>`).join('');
+  const goal = +S.settings.goal || 0; let goalCard = '';
+  if (goal > 0) {
+    const pr = Math.max(0, Math.min(1, L.net / goal)); let eta = '';
+    const f = ser[0], span = (new Date(L.date) - new Date(f.date)) / (30.44 * 864e5);
+    if (L.net < goal && span >= 2) { const rate = (L.net - f.net) / span; if (rate > 0) { const m = Math.ceil((goal - L.net) / rate); const d = new Date(); d.setMonth(d.getMonth() + m); eta = `<p class="muted" style="margin:8px 0 0">At your average pace of ${money(rate)}/month: around ${d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}.</p>`; } }
+    goalCard = `<div class="card"><h2>Goal</h2><div class="bl"><span>${money(L.net)} of ${money(goal)}</span><span>${Math.round(pr * 100)}%</span></div><div class="track"><i style="width:${(pr * 100).toFixed(1)}%"></i></div>${L.net >= goal ? '<p class="good" style="margin:8px 0 0">Goal reached 🎉</p>' : eta}</div>`;
+  }
+  const catRows = (type, tot, cls) => {
+    const g = {}; S.accounts.filter((a) => a.type === type).forEach((a) => { g[a.category] = (g[a.category] || 0) + (L.bal[a.id] || 0); });
+    return Object.entries(g).filter((e) => e[1] !== 0).sort((a, b) => b[1] - a[1]).map((e) => `<div class="bar"><div class="bl"><span>${esc(e[0])}</span><span>${money(e[1])}</span></div><div class="track ${cls}"><i style="width:${tot > 0 ? Math.max(2, (Math.abs(e[1]) / tot) * 100).toFixed(1) : 0}%"></i></div></div>`).join('');
+  };
+  const acctRows = (type) => {
+    const as = S.accounts.filter((a) => a.type === type && L.bal[a.id] !== undefined); if (!as.length) return '';
+    return `<div class="card"><h2>${type === 'asset' ? 'Assets' : 'Liabilities'} · ${money(type === 'asset' ? L.assets : L.liab)}</h2>` + as.sort((a, b) => L.bal[b.id] - L.bal[a.id]).map((a) => {
+      let d = ''; if (P && P.bal[a.id] !== undefined) { const x = L.bal[a.id] - P.bal[a.id]; if (Math.round(x)) { const good = type === 'asset' ? x > 0 : x < 0; d = `<small class="${good ? 'good' : 'bad'}">${money(x, true)}</small>`; } }
+      return `<div class="row"><span>${esc(a.name)}<small class="muted">${esc(a.category)}</small></span><span class="amt">${money(L.bal[a.id])}${d}</span></div>`;
+    }).join('') + '</div>';
+  };
+  return `<h1>Net Worth</h1><div class="card center"><div class="muted">As of ${fdate(L.date)}</div><div class="big">${money(L.net)}</div>${delta}</div>
+    <div class="card"><div id="tip"></div>${chartSVG(pts)}<div class="chips">${chips}</div></div>
+    <div class="split"><div class="card"><h2>Assets</h2><div style="font-size:20px;font-weight:600">${money(L.assets)}</div></div><div class="card"><h2>Liabilities</h2><div style="font-size:20px;font-weight:600">${money(L.liab)}</div></div></div>
+    ${goalCard}
+    <div class="card"><h2>Where your assets are</h2>${catRows('asset', L.assets, '') || '<p class="muted">Nothing yet.</p>'}</div>
+    ${L.liab ? `<div class="card"><h2>What you owe</h2>${catRows('liability', L.liab, 'l')}</div>` : ''}
+    ${acctRows('asset')}${acctRows('liability')}`;
+}
+
+function viewUpdate() {
+  if (!S.accounts.length) return `<h1>Check-in</h1><div class="card center"><p class="muted">Add the accounts you want to track first.</p><button class="btn" data-go="accounts">Add accounts</button></div>`;
+  const ser = series(), latest = ser.length ? ser[ser.length - 1].bal : {};
+  const ex = S.snapshots.find((s) => s.date === upDate);
+  const rows = (type) => { const as = S.accounts.filter((a) => a.type === type); if (!as.length) return ''; return `<div class="card"><h2>${type === 'asset' ? 'Assets' : 'Liabilities (enter what you owe)'}</h2>` + as.map((a) => { const v = ex && ex.balances[a.id] !== undefined ? ex.balances[a.id] : latest[a.id]; return `<label class="row"><span>${esc(a.name)}<small class="muted">${esc(a.category)}</small></span><input inputmode="decimal" data-bal="${a.id}" value="${v === undefined ? '' : v}" placeholder="0"></label>`; }).join('') + '</div>'; };
+  return `<h1>Check-in</h1>
+    <div class="card"><label class="lbl" for="updDate">Date</label><input type="date" id="updDate" value="${upDate}"><p class="muted" style="margin:0;font-size:13px">${ex ? 'You already have a check-in on this date. Saving will replace it.' : 'Balances are pre-filled from your last check-in. Just change what moved.'}</p></div>
+    <div class="card center sticky"><div class="muted">Net worth</div><div class="big" id="pv"></div></div>
+    ${rows('asset')}${rows('liability')}
+    <button class="btn" data-act="saveupdate">Save check-in</button>`;
+}
+function calcPreview() {
+  const el = $('#pv'); if (!el) return;
+  const ser = series(), latest = ser.length ? ser[ser.length - 1].bal : {}; let net = 0;
+  S.accounts.forEach((a) => { const inp = document.querySelector('[data-bal="' + a.id + '"]'); let v = inp ? num(inp.value) : null; if (v === null) v = latest[a.id] || 0; v = a.type === 'liability' ? Math.abs(v) : v; net += a.type === 'asset' ? v : -v; });
+  el.textContent = money(net);
+}
+function saveUpdate() {
+  const b = {};
+  document.querySelectorAll('[data-bal]').forEach((i) => { let v = num(i.value); if (v === null) return; const a = S.accounts.find((x) => x.id === i.dataset.bal); if (a && a.type === 'liability') v = Math.abs(v); b[i.dataset.bal] = v; });
+  if (!Object.keys(b).length) { toast('Enter at least one balance'); return; }
+  const ex = S.snapshots.find((s) => s.date === upDate);
+  if (ex) ex.balances = Object.assign(ex.balances, b); else S.snapshots.push({ date: upDate, balances: b });
+  save(); tab = 'home'; render(); toast('Check-in saved');
+}
+
+function catOpts(t, sel) { return (t === 'asset' ? ASSET_CATS : LIAB_CATS).map((c) => `<option${c === sel ? ' selected' : ''}>${c}</option>`).join(''); }
+function viewAccounts() {
+  const form = `<div class="card"><h2>Add account</h2><input id="nName" placeholder="e.g. Savings, Mortgage" autocapitalize="words"><div class="two"><select id="nType" data-cat="nCat"><option value="asset">Asset (you own)</option><option value="liability">Liability (you owe)</option></select><select id="nCat">${catOpts('asset')}</select></div><button class="btn" data-act="addacct">Add account</button></div>`;
+  const editRow = (a) => `<div class="row" style="display:block"><input id="eName" value="${esc(a.name)}"><div class="two"><select id="eType" data-cat="eCat"><option value="asset"${a.type === 'asset' ? ' selected' : ''}>Asset</option><option value="liability"${a.type === 'liability' ? ' selected' : ''}>Liability</option></select><select id="eCat">${catOpts(a.type, a.category)}</select></div><button class="btn" data-act="saveacct" data-id="${a.id}">Save</button><button class="btn ghost" data-act="canceledit">Cancel</button></div>`;
+  const list = ['asset', 'liability'].map((t) => { const as = S.accounts.filter((a) => a.type === t); if (!as.length) return ''; return `<div class="card"><h2>${t === 'asset' ? 'Assets' : 'Liabilities'}</h2>` + as.map((a) => (a.id === editId ? editRow(a) : `<div class="row"><span>${esc(a.name)}<small class="muted">${esc(a.category)}</small></span><span><button class="link" data-act="edit" data-id="${a.id}">Edit</button><button class="link bad" data-act="delacct" data-id="${a.id}">Delete</button></span></div>`)).join('') + '</div>'; }).join('');
+  return `<h1>Accounts</h1>${form}${list}`;
+}
+
+function viewSettings() {
+  const standalone = window.navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  return `<h1>Settings</h1>
+    <div class="card"><h2>Preferences</h2><label class="lbl" for="sCur">Currency symbol</label><input id="sCur" maxlength="3" value="${esc(S.settings.currency || '')}"><label class="lbl" for="sGoal">Net worth goal (optional)</label><input id="sGoal" inputmode="decimal" value="${S.settings.goal || ''}" placeholder="e.g. 500000"><button class="btn" data-act="savesettings">Save</button></div>
+    <div class="card"><h2>Import from your spreadsheet</h2><p class="muted">In Google Sheets: File → Download → Comma Separated Values (.csv). Then pick the file here. Works whether dates run across the top or down the side. Existing accounts are matched by name and history is merged.</p><button class="btn" data-act="importcsv">Choose CSV file</button></div>
+    <div class="card"><h2>Backup</h2><p class="muted">Your data lives only on this device. Export a backup now and then, and use it to move to a new phone or computer.</p><button class="btn" data-act="export">Export backup</button><button class="btn ghost" data-act="importjson">Restore from backup</button></div>
+    <div class="card"><h2>Other</h2><button class="btn ghost" data-act="demo">Load demo data</button><button class="btn danger" data-act="erase">Erase all data</button></div>
+    ${standalone ? '' : '<div class="card"><h2>Install on iPhone</h2><p class="muted" style="margin:0">Open this page in Safari, tap the Share button, then “Add to Home Screen”. It then opens full-screen like an app and works offline.</p></div>'}`;
+}
+
+/* ---------- render + events ---------- */
+function render() {
+  $('#app').innerHTML = { home: viewHome, update: viewUpdate, accounts: viewAccounts, settings: viewSettings }[tab]();
+  document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.go === tab));
+  if (tab === 'home') { const ser = series(); if (ser.length) { const L = ser[ser.length - 1]; const months = { '6M': 6, '1Y': 12, '3Y': 36, 'All': 0 }[range]; let pts = ser; if (months) { const p = L.date.split('-').map(Number); const cs = ymd(new Date(p[0], p[1] - 1 - months, p[2])); const f = ser.filter((x) => x.date >= cs); if (f.length >= 2) pts = f; } bindChart(pts); } }
+  if (tab === 'update') calcPreview();
+}
+document.addEventListener('click', (e) => {
+  const r = e.target.closest('[data-range]'); if (r) { range = r.dataset.range; render(); return; }
+  const g = e.target.closest('[data-go]'); if (g) { tab = g.dataset.go; editId = null; render(); window.scrollTo(0, 0); return; }
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const id = b.dataset.id;
+  switch (b.dataset.act) {
+    case 'saveupdate': saveUpdate(); break;
+    case 'addacct': {
+      const name = $('#nName').value.trim(); if (!name) { toast('Give the account a name'); return; }
+      S.accounts.push({ id: uid(), name, type: $('#nType').value, category: $('#nCat').value }); save(); render(); toast('Account added'); break; }
+    case 'edit': editId = id; render(); break;
+    case 'canceledit': editId = null; render(); break;
+    case 'saveacct': {
+      const a = S.accounts.find((x) => x.id === id); const name = $('#eName').value.trim(); if (!a || !name) return;
+      a.name = name; a.type = $('#eType').value; a.category = $('#eCat').value; editId = null; save(); render(); break; }
+    case 'delacct': {
+      const a = S.accounts.find((x) => x.id === id); if (!a || !confirm('Delete "' + a.name + '" and all of its history?')) return;
+      S.accounts = S.accounts.filter((x) => x.id !== id); S.snapshots.forEach((s) => delete s.balances[id]);
+      S.snapshots = S.snapshots.filter((s) => Object.keys(s.balances).length); save(); render(); break; }
+    case 'savesettings': S.settings.currency = $('#sCur').value.trim(); S.settings.goal = num($('#sGoal').value) || 0; save(); toast('Saved'); break;
+    case 'export': exportData(); break;
+    case 'importjson': $('#fJson').click(); break;
+    case 'importcsv': $('#fCsv').click(); break;
+    case 'demo': if (!S.accounts.length || confirm('Replace your current data with demo data?')) { demo(); tab = 'home'; render(); } break;
+    case 'erase': if (confirm('Erase ALL data on this device? This cannot be undone.')) { S = { settings: { currency: S.settings.currency || '£', goal: 0 }, accounts: [], snapshots: [] }; save(); tab = 'home'; render(); toast('Erased'); } break;
+  }
+});
+document.addEventListener('input', (e) => { if (e.target.matches('[data-bal]')) calcPreview(); });
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.id === 'updDate') { upDate = t.value || today(); render(); }
+  if (t.dataset && t.dataset.cat) { $('#' + t.dataset.cat).innerHTML = catOpts(t.value); }
+});
+$('#fJson').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const d = JSON.parse(await f.text()); if (!Array.isArray(d.accounts) || !Array.isArray(d.snapshots)) throw 0; if (!confirm('Replace current data with this backup (' + d.accounts.length + ' accounts, ' + d.snapshots.length + ' check-ins)?')) return; d.settings = d.settings || { currency: '£', goal: 0 }; S = d; save(); tab = 'home'; render(); toast('Backup restored'); } catch (err) { alert('That does not look like a Net Worth backup file.'); }
+});
+$('#fCsv').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  importGrid(parseCSV(await f.text()));
+});
+async function exportData() {
+  const name = 'networth-backup-' + today() + '.json', json = JSON.stringify(S, null, 2);
+  try { const file = new File([json], name, { type: 'application/json' }); if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (err) { if (err && err.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* ---------- CSV import ---------- */
+function parseCSV(t) {
+  if (t.charCodeAt(0) === 0xFEFF) t = t.slice(1);
+  const rows = []; let r = [], f = '', q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { r.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; r.push(f); rows.push(r); r = []; f = ''; }
+    else f += c;
+  }
+  if (f !== '' || r.length) { r.push(f); rows.push(r); }
+  return rows.filter((x) => x.some((c) => c.trim() !== ''));
+}
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+function isoDate(y, m, d) { if (y < 100) y += 2000; const dt = new Date(y, m - 1, d); if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null; return y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0'); }
+function lastDay(y, m) { if (y < 100) y += 2000; return new Date(y, m, 0).getDate(); }
+function parseDate(s) {
+  s = String(s || '').trim(); let m;
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return isoDate(+m[1], +m[2], +m[3]);
+  if ((m = s.match(/^(\d{4})[-\/](\d{1,2})$/))) return isoDate(+m[1], +m[2], lastDay(+m[1], +m[2]));
+  if ((m = s.match(/^(\d{1,2})[\/\-](\d{4})$/))) return isoDate(+m[2], +m[1], lastDay(+m[2], +m[1]));
+  if ((m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/))) { let d = +m[1], mo = +m[2]; if (mo > 12 && d <= 12) { const x = d; d = mo; mo = x; } return isoDate(+m[3], mo, d); }
+  if ((m = s.match(/^(\d{1,2})(?:st|nd|rd|th)?[\s\-]+([A-Za-z]{3,9})\.?,?[\s\-]+(\d{2,4})$/))) { const mi = MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()); if (mi >= 0) return isoDate(+m[3], mi + 1, +m[1]); }
+  if ((m = s.match(/^([A-Za-z]{3,9})\.?[\s\-']+(\d{1,2}),?\s+(\d{4})$/))) { const mi = MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()); if (mi >= 0) return isoDate(+m[3], mi + 1, +m[2]); }
+  if ((m = s.match(/^([A-Za-z]{3,9})\.?[\s\-,']*(\d{2,4})$/))) { const mi = MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()); if (mi >= 0) { const y = +m[2]; return isoDate(y, mi + 1, lastDay(y, mi + 1)); } }
+  return null;
+}
+function guessCat(n, t) {
+  n = n.toLowerCase();
+  if (t === 'liability') { if (/mortgage/.test(n)) return 'Mortgage'; if (/card|credit/.test(n)) return 'Credit card'; if (/loan|student|car|finance/.test(n)) return 'Loan'; return 'Other'; }
+  if (/pension|sipp|401|retire/.test(n)) return 'Pension';
+  if (/cash isa|saving|premium bond|bond/.test(n)) return 'Savings';
+  if (/isa|invest|stock|share|fund|etf|crypto|bitcoin|brokerage|trading|vanguard|hargreaves/.test(n)) return 'Investments';
+  if (/house|home|property|flat|apartment|land/.test(n)) return 'Property';
+  if (/current|checking|cash|account|wallet|bank/.test(n)) return 'Cash';
+  return 'Other';
+}
+function importGrid(rows) {
+  const isD = (c) => parseDate(c) !== null;
+  let hr = -1, hc = 0;
+  rows.slice(0, 10).forEach((r, i) => { const n = r.filter(isD).length; if (n > hc) { hc = n; hr = i; } });
+  let dc = -1, dcnt = 0; const width = Math.max(0, ...rows.map((r) => r.length));
+  for (let c = 0; c < Math.min(4, width); c++) { const n = rows.filter((r) => isD(r[c])).length; if (n > dcnt) { dcnt = n; dc = c; } }
+  if (hc < 2 && dcnt < 2) { alert('I could not find a row or column of dates in that file. Dates like 2024-01-31, 31/01/2024 or Jan 2024 work. Make sure you exported the tab that holds your balances.'); return; }
+  const skip = /^(total|net\s*worth|net\b|assets?\b|liabilit|change|growth|%|difference|diff|month|date)/i;
+  const data = {}, info = {};
+  const put = (d, name, v) => { if (!data[d]) data[d] = {}; data[d][name] = v; if (!info[name]) info[name] = { neg: 0, pos: 0 }; info[name][v < 0 ? 'neg' : 'pos']++; };
+  if (hc >= dcnt) {
+    const dateCols = []; rows[hr].forEach((c, i) => { const d = parseDate(c); if (d) dateCols.push([i, d]); });
+    const first = dateCols[0][0];
+    for (let r = hr + 1; r < rows.length; r++) {
+      const row = rows[r]; let name = '';
+      for (let c = 0; c < first; c++) { if (row[c] && row[c].trim() && num(row[c]) === null) { name = row[c].trim(); break; } }
+      if (!name || skip.test(name)) continue;
+      dateCols.forEach((dcn) => { const v = num(row[dcn[0]]); if (v !== null) put(dcn[1], name, v); });
+    }
+  } else {
+    const fr = rows.findIndex((r) => isD(r[dc])); const header = fr > 0 ? rows[fr - 1] : [];
+    const cols = []; for (let i = 0; i < width; i++) { if (i === dc) continue; const name = (header[i] || '').trim() || (fr > 0 ? '' : 'Account ' + (i + 1)); if (name && !skip.test(name)) cols.push([i, name]); }
+    for (let r = fr; r < rows.length; r++) { const d = parseDate(rows[r][dc]); if (!d) continue; cols.forEach((c) => { const v = num(rows[r][c[0]]); if (v !== null) put(d, c[1], v); }); }
+  }
+  const names = Object.keys(info), dates = Object.keys(data).sort();
+  if (!names.length || !dates.length) { alert('Found dates but no balances I could read. Check that the cells contain numbers.'); return; }
+  if (!confirm('Found ' + names.length + ' accounts across ' + dates.length + ' dates (' + fdate(dates[0]) + ' to ' + fdate(dates[dates.length - 1]) + '). Import them?\n\nDebts (mortgage, loan, card, or all-negative rows) are treated as liabilities. You can change any account afterwards in Accounts.')) return;
+  const idOf = {};
+  names.forEach((n) => {
+    let a = S.accounts.find((x) => x.name.toLowerCase() === n.toLowerCase());
+    if (!a) { const i = info[n]; const liab = /mortgage|loan|credit|card|debt|overdraft|borrow|student/i.test(n) || (i.neg > 0 && i.pos === 0); const type = liab ? 'liability' : 'asset'; a = { id: uid(), name: n, type, category: guessCat(n, type) }; S.accounts.push(a); }
+    idOf[n] = a;
+  });
+  dates.forEach((d) => {
+    let sn = S.snapshots.find((s) => s.date === d); if (!sn) { sn = { date: d, balances: {} }; S.snapshots.push(sn); }
+    for (const n in data[d]) { const a = idOf[n]; sn.balances[a.id] = a.type === 'liability' ? Math.abs(data[d][n]) : data[d][n]; }
+  });
+  save(); tab = 'home'; render(); toast('Imported ' + names.length + ' accounts');
+}
+
+/* ---------- demo data ---------- */
+function demo() {
+  const defs = [['Current account', 'asset', 'Cash'], ['Savings', 'asset', 'Savings'], ['Stocks & Shares ISA', 'asset', 'Investments'], ['Pension', 'asset', 'Pension'], ['Home', 'asset', 'Property'], ['Mortgage', 'liability', 'Mortgage'], ['Credit card', 'liability', 'Credit card']];
+  S = { settings: { currency: S.settings.currency || '£', goal: 500000 }, accounts: defs.map((d) => ({ id: uid(), name: d[0], type: d[1], category: d[2] })), snapshots: [] };
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let sav = 9000, isa = 16000, pen = 36000, home = 290000, mort = 224000;
+  const now = new Date();
+  for (let k = 24; k >= 0; k--) {
+    const d = k === 0 ? ymd(now) : ymd(new Date(now.getFullYear(), now.getMonth() - k + 1, 0));
+    sav += 300 + rnd() * 100; isa = isa * (1 + (rnd() - 0.42) * 0.04) + 300; pen = pen * (1 + (rnd() - 0.4) * 0.03) + 450; home *= 1.002; mort = Math.max(0, mort - 650);
+    const v = [1500 + rnd() * 3000, sav, isa, pen, home, mort, 200 + rnd() * 1600];
+    const balances = {}; S.accounts.forEach((a, i) => (balances[a.id] = Math.round(v[i])));
+    S.snapshots.push({ date: d, balances });
+  }
+  save();
+}
+
+/* ---------- start ---------- */
+render();
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+</script>
+</body>
+</html>
