@@ -1,6 +1,6 @@
 // Network-first service worker: always fetches the latest version when online,
 // falls back to the cached copy so the app opens offline.
-const CACHE = 'networth-v1';
+const CACHE = 'networth-v2';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
