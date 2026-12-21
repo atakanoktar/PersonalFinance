@@ -11,7 +11,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Net Worth">
 <meta name="theme-color" content="#EAF3FA">
-<script>try{var __s=JSON.parse(localStorage.getItem('networth.v1'));document.documentElement.setAttribute('data-theme',(__s&&__s.settings&&__s.settings.theme)||'light')}catch(e){}</script>
+<script>try{var __s=JSON.parse(localStorage.getItem('networth.v1'));document.documentElement.setAttribute('data-theme',(__s&&__s.settings&&__s.settings.theme)||'light')}catch(e){}
+try{if(localStorage.getItem('networth.lock.v1'))document.documentElement.classList.add('islocked')}catch(e){}</script>
 <style>
 :root{--bg:#EAF3FA;--card:#FFFFFF;--text:#17324D;--muted:#64788A;--line:#DCE8F2;--field:#F3F8FC;--accent:#287CB5;--onaccent:#FFFFFF;--good:#168568;--bad:#B5483F;--tab:rgba(255,255,255,.94);color-scheme:light}
 :root[data-theme="dark"]{--bg:#0E1A27;--card:#152536;--text:#E6EEF6;--muted:#8FA3B5;--line:#233548;--field:#0F1D2B;--accent:#5AA9DB;--onaccent:#0B1620;--good:#3CC9A0;--bad:#E0766D;--tab:rgba(21,37,54,.94);color-scheme:dark}
@@ -64,6 +65,12 @@ nav button.on{color:var(--accent)}
 #toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
 #toast.on{opacity:1}
 p{margin:0 0 10px}
+#lock{display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:100;background:var(--bg);align-items:center;justify-content:center;text-align:center;padding:24px}
+html.islocked #lock{display:flex}
+html.islocked body{overflow:hidden}
+.lockbox{max-width:300px;width:100%}
+.lockbox .ico{font-size:52px;line-height:1;margin-bottom:10px}
+#lockHelp{font-size:13px;margin-top:14px}
 </style>
 </head>
 <body>
@@ -75,6 +82,7 @@ p{margin:0 0 10px}
   <button data-go="settings"><span>⚙</span>Settings</button>
 </nav>
 <div id="toast"></div>
+<div id="lock"><div class="lockbox"><div class="ico">🔒</div><h1>Net Worth</h1><p class="muted" id="lockMsg">Locked</p><button class="btn" id="lockBtn">Unlock with Face ID</button><p class="muted" id="lockHelp"></p></div></div>
 <input type="file" id="fJson" accept=".json,application/json" hidden>
 <input type="file" id="fCsv" accept=".csv,text/csv,text/plain" hidden>
 <script>
@@ -289,6 +297,7 @@ function viewSettings() {
     <div class="card"><h2>Appearance</h2><div class="seg">${['light', 'dark', 'auto'].map((t) => `<button data-theme-set="${t}" class="${(S.settings.theme || 'light') === t ? 'on' : ''}">${{ light: 'Light', dark: 'Dark', auto: 'Auto' }[t]}</button>`).join('')}</div><p class="muted" style="margin:8px 0 0;font-size:13px">Auto follows your phone's light or dark setting.</p></div>
     <div class="card"><h2>Preferences</h2><label class="lbl" for="sCur">Currency symbol</label><input id="sCur" maxlength="3" value="${esc(S.settings.currency || '')}"><label class="lbl" for="sGoal">Net worth goal (optional)</label><input id="sGoal" inputmode="decimal" value="${S.settings.goal || ''}" placeholder="e.g. 500000"><button class="btn" data-act="savesettings">Save</button></div>
     <div class="card"><h2>Import from your spreadsheet</h2><p class="muted">In Google Sheets: File → Download → Comma Separated Values (.csv). Then pick the file here. Works whether dates run across the top or down the side. Existing accounts are matched by name and history is merged.</p><button class="btn" data-act="importcsv">Choose CSV file</button></div>
+    ${lockCard()}
     <div class="card"><h2>Backup</h2><p class="muted">Your data lives only on this device. Export a backup now and then, and use it to move to a new phone or computer.</p><button class="btn" data-act="export">Export backup</button><button class="btn ghost" data-act="importjson">Restore from backup</button></div>
     <div class="card"><h2>Other</h2><button class="btn ghost" data-act="demo">Load demo data</button><button class="btn danger" data-act="erase">Erase all data</button></div>
     ${standalone ? '' : '<div class="card"><h2>Install on iPhone</h2><p class="muted" style="margin:0">Open this page in Safari, tap the Share button, then “Add to Home Screen”. It then opens full-screen like an app and works offline.</p></div>'}`;
@@ -478,8 +487,75 @@ function demo() {
   save();
 }
 
+/* ---------- Face ID lock (WebAuthn platform authenticator) ---------- */
+/* Stored under its own key, so it is never part of backups and survives "Erase all data". */
+const LOCK_KEY = 'networth.lock.v1';
+let LOCK = (() => { try { const l = JSON.parse(localStorage.getItem(LOCK_KEY)); if (l && l.credId) return l; } catch (e) {} return null; })();
+let lockAvail = null, hiddenAt = 0;
+const saveLock = () => { try { if (LOCK) localStorage.setItem(LOCK_KEY, JSON.stringify(LOCK)); else localStorage.removeItem(LOCK_KEY); } catch (e) {} };
+const toB64 = (buf) => btoa(String.fromCharCode.apply(null, new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const fromB64 = (s) => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); };
+const rand = (n) => crypto.getRandomValues(new Uint8Array(n));
+async function verifyFaceId() {
+  await navigator.credentials.get({ publicKey: { challenge: rand(32), allowCredentials: [{ type: 'public-key', id: fromB64(LOCK.credId), transports: ['internal'] }], userVerification: 'required', timeout: 60000 } });
+}
+function setLocked(on, msg) {
+  document.documentElement.classList.toggle('islocked', on);
+  if (on) $('#lockMsg').textContent = msg || 'Locked';
+}
+async function unlock(auto) {
+  if (!LOCK) { setLocked(false); return; }
+  try { await verifyFaceId(); setLocked(false); $('#lockHelp').textContent = ''; }
+  catch (e) {
+    setLocked(true, 'Locked');
+    if (!auto) $('#lockHelp').textContent = 'Face ID did not complete. Tap Unlock to try again. If the passkey was removed from iCloud Keychain, reinstall the app and restore your data from a backup.';
+  }
+}
+async function enableLock() {
+  try {
+    const cred = await navigator.credentials.create({ publicKey: {
+      challenge: rand(32), rp: { name: 'Net Worth' },
+      user: { id: rand(16), name: 'net-worth-lock', displayName: 'Net Worth' },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+      attestation: 'none', timeout: 60000 } });
+    LOCK = { credId: toB64(cred.rawId), grace: 60 }; saveLock(); render(); toast('Face ID lock is on');
+  } catch (e) { toast(e && e.name === 'NotAllowedError' ? 'Cancelled' : 'Could not turn on the lock'); }
+}
+async function disableLock() {
+  try { await verifyFaceId(); LOCK = null; saveLock(); render(); toast('Lock turned off'); }
+  catch (e) { toast('Face ID is needed to turn the lock off'); }
+}
+function lockCard() {
+  if (lockAvail === false) return '<div class="card"><h2>Security</h2><p class="muted" style="margin:0">Face ID lock needs a device with Face ID or Touch ID, and the app opened from its https link.</p></div>';
+  if (!LOCK) return '<div class="card"><h2>Security</h2><p class="muted">Ask for Face ID before your numbers are shown.</p><button class="btn" data-act="lockon">Turn on Face ID lock</button></div>';
+  const g = LOCK.grace || 0;
+  const opts = [[0, 'Immediately'], [60, '1 minute'], [300, '5 minutes']].map((o) => '<option value="' + o[0] + '"' + (o[0] === g ? ' selected' : '') + '>' + o[1] + '</option>').join('');
+  return '<div class="card"><h2>Security</h2><div class="bl"><span>Face ID lock</span><span class="good">On</span></div><label class="lbl" for="lockGrace">Ask again after leaving the app for</label><select id="lockGrace">' + opts + '</select><button class="btn danger" data-act="lockoff">Turn off lock</button><p class="muted" style="margin:10px 0 0;font-size:13px">This hides the screen until you unlock. It does not encrypt the data, so keep your phone passcode on too.</p></div>';
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  if (b.dataset.act === 'lockon') enableLock();
+  if (b.dataset.act === 'lockoff') disableLock();
+});
+document.addEventListener('change', (e) => { if (e.target.id === 'lockGrace' && LOCK) { LOCK.grace = +e.target.value; saveLock(); } });
+$('#lockBtn').addEventListener('click', () => unlock(false));
+document.addEventListener('visibilitychange', () => {
+  if (!LOCK) return;
+  if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); setLocked(true); }
+  else if (Date.now() - hiddenAt < (LOCK.grace || 0) * 1000) setLocked(false);
+  else { setLocked(true); unlock(true); }
+});
+function initLock() {
+  if (window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) {
+    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then((ok) => { lockAvail = !!ok && window.isSecureContext; if (tab === 'settings') render(); }).catch(() => { lockAvail = false; });
+  } else lockAvail = false;
+  if (LOCK) { setLocked(true); unlock(true); } else setLocked(false);
+}
+
 /* ---------- start ---------- */
 render();
+initLock();
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 </script>
