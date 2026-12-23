@@ -33,6 +33,7 @@ small.muted{display:block;font-size:12px}
 .row:first-of-type{border-top:0}
 .row input{width:140px;text-align:right}
 .row .amt{text-align:right;font-variant-numeric:tabular-nums}
+.row .amt small{display:block;font-size:12px;margin-top:1px}
 input,select{font:inherit;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:12px;padding:11px 12px;width:100%;margin-bottom:8px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .lbl{display:block;font-size:13px;color:var(--muted);margin:0 0 4px}
@@ -65,6 +66,13 @@ nav button.on{color:var(--accent)}
 #toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
 #toast.on{opacity:1}
 p{margin:0 0 10px}
+.chips{flex-wrap:wrap}.chips button{padding:5px 11px}
+.seg.mb{margin-bottom:12px}
+.mi{position:relative;display:block;width:140px;flex:none}.mi.full{width:100%}
+.mi i{position:absolute;left:12px;top:50%;transform:translateY(-50%);font-style:normal;color:var(--muted);pointer-events:none}
+.mi input{width:100%;margin:0}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;max-width:100%;height:46px;line-height:1.2;margin-bottom:8px}
+input[type=date]::-webkit-date-and-time-value{text-align:left;min-height:1.2em}
 #lock{display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:100;background:var(--bg);align-items:center;justify-content:center;text-align:center;padding:24px}
 html.islocked #lock{display:flex}
 html.islocked body{overflow:hidden}
@@ -82,7 +90,7 @@ html.islocked body{overflow:hidden}
   <button data-go="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17.5 7H20M4 17h2.5M11 17h9"/><circle cx="15.2" cy="7" r="2.3"/><circle cx="8.8" cy="17" r="2.3"/></svg>Settings</button>
 </nav>
 <div id="toast"></div>
-<div id="lock"><div class="lockbox"><div class="ico"><svg viewBox="0 0 64 64" width="76" height="76" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--accent)"/><rect x="15" y="34" width="9" height="14" rx="4.5" fill="#fff" fill-opacity=".55"/><rect x="27.5" y="26" width="9" height="22" rx="4.5" fill="#fff" fill-opacity=".78"/><rect x="40" y="14" width="9" height="34" rx="4.5" fill="#fff"/></svg></div><h1>Net Worth</h1><p class="muted" id="lockMsg">Locked</p><button class="btn" id="lockBtn">Unlock with Face ID</button><p class="muted" id="lockHelp"></p></div></div>
+<div id="lock"><div class="lockbox"><div class="ico"><svg viewBox="0 0 64 64" width="76" height="76" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--accent)"/><rect x="15" y="34" width="9" height="14" rx="4.5" fill="#fff" fill-opacity=".55"/><rect x="27.5" y="26" width="9" height="22" rx="4.5" fill="#fff" fill-opacity=".78"/><rect x="40" y="14" width="9" height="34" rx="4.5" fill="#fff"/></svg></div><h1>Finances</h1><p class="muted" id="lockMsg">Locked</p><button class="btn" id="lockBtn">Unlock with Face ID</button><p class="muted" id="lockHelp"></p></div></div>
 <input type="file" id="fJson" accept=".json,application/json" hidden>
 <input type="file" id="fCsv" accept=".csv,text/csv,text/plain" hidden>
 <script>
@@ -92,7 +100,7 @@ const KEY = 'networth.v1';
 const ASSET_CATS = ['Cash', 'Savings', 'Investments', 'Pension', 'Property', 'Other'];
 const LIAB_CATS = ['Mortgage', 'Loan', 'Credit card', 'Other'];
 let S = load();
-let tab = 'home', range = '1Y', editId = null, upDate = today(), CH = null;
+let tab = 'home', range = '1Y', editId = null, upDate = today(), CH = null, CHD = null, cmode = 'total';
 
 function load() {
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.accounts) && Array.isArray(s.snapshots)) { s.settings = s.settings || { currency: '£', goal: 0 }; return s; } } catch (e) {}
@@ -189,38 +197,112 @@ function chartSVG(pts) {
     <circle id="dot" r="4.5" fill="var(--accent)" stroke="var(--card)" stroke-width="2" style="display:none"/>
     </svg>`;
 }
-function bindChart(pts) {
-  const svg = $('#ch'), tip = $('#tip'); if (!svg || !CH) return;
+function bindChart() {
+  const svg = $('#ch'), tip = $('#tip'); if (!svg || !tip || !CH || !CHD) return;
+  const near = (e) => { const r = svg.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * CH.W; let bi = 0, bd = 1e9; CH.xs.forEach((v, i) => { const d = Math.abs(v - x); if (d < bd) { bd = d; bi = i; } }); return bi; };
+  if (CH.bars) {
+    const rows = CHD.rows, pm = cmode === 'pct', hl = svg.querySelector('#hl');
+    const showBar = (bi) => { hl.setAttribute('x', (CH.xs[bi] - CH.slot / 2).toFixed(1)); hl.style.display = ''; tip.innerHTML = barTip(rows[bi], pm); };
+    svg.addEventListener('pointermove', (e) => showBar(near(e))); svg.addEventListener('pointerdown', (e) => showBar(near(e)));
+    tip.innerHTML = barTip(rows[rows.length - 1], pm);
+    return;
+  }
+  const pts = CHD.pts;
   const show = (bi) => {
     const cur = svg.querySelector('#cur'), dot = svg.querySelector('#dot');
     cur.setAttribute('x1', CH.xs[bi]); cur.setAttribute('x2', CH.xs[bi]); cur.style.display = '';
     dot.setAttribute('cx', CH.xs[bi]); dot.setAttribute('cy', CH.ys[bi]); dot.style.display = '';
     tip.innerHTML = '<b>' + money(pts[bi].net) + '</b> · ' + fdate(pts[bi].date);
   };
-  const mv = (e) => {
-    const r = svg.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * CH.W;
-    let bi = 0, bd = 1e9; CH.xs.forEach((v, i) => { const d = Math.abs(v - x); if (d < bd) { bd = d; bi = i; } });
-    show(bi);
-  };
-  svg.addEventListener('pointermove', mv); svg.addEventListener('pointerdown', mv);
+  svg.addEventListener('pointermove', (e) => show(near(e))); svg.addEventListener('pointerdown', (e) => show(near(e)));
   tip.innerHTML = '<b>' + money(pts[pts.length - 1].net) + '</b> · ' + fdate(pts[pts.length - 1].date);
+}
+
+/* ---------- ranges and monthly change ---------- */
+const RANGES = ['3M', '6M', 'YTD', '1Y', '2Y', 'All'], RANGE_M = { '3M': 3, '6M': 6, '1Y': 12, '2Y': 24 };
+const MLAB = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function rangePts(ser) {
+  if (range === 'All') return ser;
+  const L = ser[ser.length - 1], p = L.date.split('-').map(Number);
+  const cs = range === 'YTD' ? p[0] + '-01-01' : ymd(new Date(p[0], p[1] - 1 - RANGE_M[range], p[2]));
+  const f = ser.filter((x) => x.date >= cs);
+  return f.length >= 2 ? f : (range === 'YTD' ? ser.slice(-2) : ser);
+}
+/* One entry per calendar month from the first to the last check-in. A month with no check-in carries the
+   previous value forward, so its change is 0 and it is flagged as missing. */
+function monthly(ser) {
+  const lastIn = {}; ser.forEach((p) => { lastIn[p.date.slice(0, 7)] = p; });
+  const a = ser[0].date.split('-').map(Number), b = ser[ser.length - 1].date.split('-').map(Number);
+  const total = (b[0] - a[0]) * 12 + (b[1] - a[1]), out = []; let prev = null;
+  for (let i = 0; i <= total; i++) {
+    const y = a[0] + Math.floor((a[1] - 1 + i) / 12), m = ((a[1] - 1 + i) % 12) + 1;
+    const hit = lastIn[y + '-' + String(m).padStart(2, '0')], net = hit ? hit.net : prev;
+    const chg = prev === null ? null : net - prev;
+    out.push({ y, m, net, missing: !hit, chg, pct: prev === null ? null : (prev ? (chg / Math.abs(prev)) * 100 : 0) });
+    prev = net;
+  }
+  return out;
+}
+function monthRows(ser) {
+  if (!ser.length) return [];
+  const rows = monthly(ser).filter((r) => r.chg !== null);
+  if (!rows.length || range === 'All') return rows;
+  const L = rows[rows.length - 1];
+  return range === 'YTD' ? rows.filter((r) => r.y === L.y) : rows.slice(-RANGE_M[range]);
+}
+function pctStr(p) { const x = Math.round(p * 10) / 10; return (x > 0 ? '+' : '') + x.toFixed(1) + '%'; }
+function barTip(r, pm) {
+  const col = r.chg > 0 ? 'var(--good)' : (r.chg < 0 ? 'var(--bad)' : 'var(--text)');
+  const mny = money(Math.round(r.chg) === 0 ? 0 : r.chg, true);
+  return '<b style="color:' + col + '">' + (pm ? pctStr(r.pct) : mny) + '</b> <span>' + (pm ? mny : pctStr(r.pct)) + '</span> · ' + MLAB[r.m - 1] + ' ' + r.y + (r.missing ? ' · no check-in' : '');
+}
+function barsSVG(rows, pm) {
+  if (!rows.length) { CH = null; return '<p class="muted center">Record check-ins in at least two different months to see monthly changes.</p>'; }
+  const W = 340, H = 190, pl = 34, pr = 6, pt = 14, pb = 36;
+  const val = (r) => (pm ? r.pct : r.chg);
+  let max = Math.max(0, ...rows.map(val)), min = Math.min(0, ...rows.map(val));
+  if (max === min) { max = 1; min = -1; }
+  const pad = (max - min) * 0.12; if (max > 0) max += pad; if (min < 0) min -= pad;
+  const plotW = W - pl - pr, plotH = H - pt - pb, n = rows.length, slot = plotW / n, bw = Math.min(26, slot * 0.64);
+  const yAt = (v) => pt + (1 - (v - min) / (max - min)) * plotH, y0 = yAt(0);
+  const xs = rows.map((_, i) => pl + slot * (i + 0.5));
+  CH = { xs, W, slot, bars: true };
+  const axis = (v) => (pm ? (max - min < 6 ? v.toFixed(1) : String(Math.round(v))) + '%' : compact(v));
+  const seen = {}; let grid = '';
+  [max, 0, min].forEach((v) => {
+    const y = yAt(v).toFixed(1); if (seen[y]) return; seen[y] = 1; const z = v === 0;
+    grid += `<line x1="${pl}" x2="${W - pr}" y1="${y}" y2="${y}" stroke="${z ? 'var(--muted)' : 'var(--line)'}" stroke-opacity="${z ? 0.55 : 1}" stroke-width="1"/><text x="${pl - 5}" y="${(+y + 3).toFixed(1)}" font-size="9" fill="var(--muted)" text-anchor="end">${axis(v)}</text>`;
+  });
+  let bars = '', labels = '';
+  rows.forEach((r, i) => {
+    const v = val(r), x = xs[i] - bw / 2;
+    if (r.missing || v === 0) bars += `<rect x="${x.toFixed(1)}" y="${(y0 - 1).toFixed(1)}" width="${bw.toFixed(1)}" height="2" rx="1" fill="var(--muted)" fill-opacity=".45"/>`;
+    else bars += `<rect x="${x.toFixed(1)}" y="${(v > 0 ? yAt(v) : y0).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1.5, Math.abs(yAt(v) - y0)).toFixed(1)}" rx="${Math.min(3, bw / 4).toFixed(1)}" fill="${v > 0 ? 'var(--good)' : 'var(--bad)'}"/>`;
+    if (n <= 12 || (n <= 24 ? (r.m - 1) % 3 === 0 : (r.m - 1) % 6 === 0)) {
+      labels += `<text x="${xs[i].toFixed(1)}" y="${H - 20}" font-size="9" fill="var(--muted)" text-anchor="middle">${MLAB[r.m - 1]}</text>`;
+      if (r.m === 1) labels += `<text x="${xs[i].toFixed(1)}" y="${H - 8}" font-size="8" font-weight="700" fill="var(--muted)" text-anchor="middle">${r.y}</text>`;
+    }
+  });
+  return `<svg id="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="Monthly change in net worth">
+    <rect id="hl" x="0" y="${pt}" width="${slot.toFixed(1)}" height="${plotH}" rx="6" fill="var(--accent)" fill-opacity=".1" style="display:none"/>
+    ${grid}${bars}${labels}</svg>`;
 }
 
 /* ---------- views ---------- */
 function viewHome() {
+  CHD = null;
   const ser = series();
-  if (!ser.length) return `<h1>Net Worth</h1><div class="card center"><h2>Welcome</h2>
+  if (!ser.length) return `<h1>Portfolio</h1><div class="card center"><h2>Welcome</h2>
     <p class="muted">Import your Google Sheet as a CSV, or add accounts and record your first balances.</p>
     <button class="btn" data-go="settings">Import from my sheet</button>
     <button class="btn ghost" data-go="accounts">Add accounts manually</button>
     <button class="btn ghost" data-act="demo">Try with demo data</button></div>`;
   const L = ser[ser.length - 1], P = ser[ser.length - 2];
-  const months = { '6M': 6, '1Y': 12, '3Y': 36, 'All': 0 }[range];
-  let pts = ser;
-  if (months) { const p = L.date.split('-').map(Number); const cs = ymd(new Date(p[0], p[1] - 1 - months, p[2])); const f = ser.filter((x) => x.date >= cs); if (f.length >= 2) pts = f; }
+  const pts = rangePts(ser), rows = monthRows(ser);
+  CHD = { pts, rows };
   let delta = '';
   if (P) { const d = L.net - P.net, pct = P.net ? (d / Math.abs(P.net)) * 100 : 0; delta = `<div class="${d >= 0 ? 'good' : 'bad'}">${d >= 0 ? '▲' : '▼'} ${money(Math.abs(d))} (${pct.toFixed(1)}%) <span class="muted">since ${fdate(P.date)}</span></div>`; }
-  const chips = ['6M', '1Y', '3Y', 'All'].map((r) => `<button data-range="${r}" class="${r === range ? 'on' : ''}">${r}</button>`).join('');
+  const chips = RANGES.map((r) => `<button data-range="${r}" class="${r === range ? 'on' : ''}">${r}</button>`).join('');
   const goal = +S.settings.goal || 0; let goalCard = '';
   if (goal > 0) {
     const pr = Math.max(0, Math.min(1, L.net / goal)); let eta = '';
@@ -244,8 +326,8 @@ function viewHome() {
       return `<div class="row"><span>${esc(a.name)}<small class="muted">${esc(a.category)}</small>${g}</span><span class="amt">${money(L.bal[a.id])}${d}</span></div>`;
     }).join('') + '</div>';
   };
-  return `<h1>Net Worth</h1><div class="card center"><div class="muted">As of ${fdate(L.date)}</div><div class="big">${money(L.net)}</div>${delta}</div>
-    <div class="card"><div id="tip"></div>${chartSVG(pts)}<div class="chips">${chips}</div></div>
+  return `<h1>Portfolio</h1><div class="card center"><div class="muted">As of ${fdate(L.date)}</div><div class="big">${money(L.net)}</div>${delta}</div>
+    <div class="card"><div class="seg mb">${[['total', 'Total'], ['mom', 'MoM'], ['pct', 'MoM %']].map((m) => `<button data-cmode="${m[0]}" class="${cmode === m[0] ? 'on' : ''}">${m[1]}</button>`).join('')}</div><div id="tip"></div>${cmode === 'total' ? chartSVG(pts) : barsSVG(rows, cmode === 'pct')}<div class="chips">${chips}</div></div>
     <div class="split"><div class="card"><h2>Assets</h2><div style="font-size:20px;font-weight:600">${money(L.assets)}</div></div><div class="card"><h2>Liabilities</h2><div style="font-size:20px;font-weight:600">${money(L.liab)}</div></div></div>
     ${perf}${goalCard}
     <div class="card"><h2>Where your assets are</h2>${catRows('asset', L.assets, '') || '<p class="muted">Nothing yet.</p>'}</div>
@@ -253,22 +335,24 @@ function viewHome() {
     ${acctRows('asset')}${acctRows('liability')}`;
 }
 
+function mi(attrs, val, cls, ph) {
+  const c = S.settings.currency || '';
+  return '<span class="mi ' + (cls || '') + '"><i>' + esc(c) + '</i><input inputmode="decimal" ' + attrs + ' value="' + (val === undefined || val === '' ? '' : val) + '" placeholder="' + (ph || '0') + '" style="padding-left:' + (c ? 14 + 9 * c.length : 12) + 'px"></span>';
+}
 function viewUpdate() {
   if (!S.accounts.length) return `<h1>Check-in</h1><div class="card center"><p class="muted">Add the accounts you want to track first.</p><button class="btn" data-go="accounts">Add accounts</button></div>`;
-  const ser = series(), latest = ser.length ? ser[ser.length - 1].bal : {}, linv = ser.length ? ser[ser.length - 1].inv : {};
   const ex = S.snapshots.find((s) => s.date === upDate);
-  const rows = (type) => { const as = S.accounts.filter((a) => a.type === type); if (!as.length) return ''; return `<div class="card"><h2>${type === 'asset' ? 'Assets' : 'Liabilities (enter what you owe)'}</h2>` + as.map((a) => { const v = ex && ex.balances[a.id] !== undefined ? ex.balances[a.id] : latest[a.id]; const hasInv = a.type === 'asset' && (a.category === 'Investments' || a.category === 'Pension');
-      const iv = ex && ex.invested && ex.invested[a.id] !== undefined ? ex.invested[a.id] : linv[a.id];
-      return `<label class="row"><span>${esc(a.name)}<small class="muted">${esc(a.category)}</small></span><input inputmode="decimal" data-bal="${a.id}" value="${v === undefined ? '' : v}" placeholder="0"></label>` + (hasInv ? `<label class="row sub"><span class="muted" style="font-size:13px">Paid in so far (optional)</span><input inputmode="decimal" data-inv="${a.id}" value="${iv === undefined ? '' : iv}" placeholder="0"></label>` : ''); }).join('') + '</div>'; };
+  const rows = (type) => { const as = S.accounts.filter((a) => a.type === type); if (!as.length) return ''; return `<div class="card"><h2>${type === 'asset' ? 'Assets' : 'Liabilities (enter what you owe)'}</h2>` + as.map((a) => { const hasInv = a.type === 'asset' && (a.category === 'Investments' || a.category === 'Pension');
+      return `<label class="row"><span>${esc(a.name)}<small class="muted">${esc(a.category)}</small></span>${mi('data-bal="' + a.id + '"')}</label>` + (hasInv ? `<label class="row sub"><span class="muted" style="font-size:13px">Paid in so far (optional)</span>${mi('data-inv="' + a.id + '"')}</label>` : ''); }).join('') + '</div>'; };
   return `<h1>Check-in</h1>
-    <div class="card"><label class="lbl" for="updDate">Date</label><input type="date" id="updDate" value="${upDate}"><p class="muted" style="margin:0;font-size:13px">${ex ? 'You already have a check-in on this date. Saving will replace it.' : 'Balances are pre-filled from your last check-in. Just change what moved.'}</p></div>
+    <div class="card"><label class="lbl" for="updDate">Date</label><input type="date" id="updDate" value="${upDate}"><p class="muted" style="margin:0;font-size:13px">${ex ? 'You already have a check-in on this date. Accounts you fill in will be updated; blank ones stay as they are.' : 'Fill in only what you want to update. Anything left blank keeps its last balance.'}</p></div>
     <div class="card center sticky"><div class="muted">Net worth</div><div class="big" id="pv"></div></div>
     ${rows('asset')}${rows('liability')}
     <button class="btn" data-act="saveupdate">Save check-in</button>`;
 }
 function calcPreview() {
   const el = $('#pv'); if (!el) return;
-  const ser = series(), latest = ser.length ? ser[ser.length - 1].bal : {}; let net = 0;
+  const ser = series(), base = ser.filter((p) => p.date <= upDate).pop(), latest = base ? base.bal : {}; let net = 0;
   S.accounts.forEach((a) => { const inp = document.querySelector('[data-bal="' + a.id + '"]'); let v = inp ? num(inp.value) : null; if (v === null) v = latest[a.id] || 0; v = a.type === 'liability' ? Math.abs(v) : v; net += a.type === 'asset' ? v : -v; });
   el.textContent = money(net);
 }
@@ -295,7 +379,7 @@ function viewSettings() {
   const standalone = window.navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
   return `<h1>Settings</h1>
     <div class="card"><h2>Appearance</h2><div class="seg">${['light', 'dark', 'auto'].map((t) => `<button data-theme-set="${t}" class="${(S.settings.theme || 'light') === t ? 'on' : ''}">${{ light: 'Light', dark: 'Dark', auto: 'Auto' }[t]}</button>`).join('')}</div><p class="muted" style="margin:8px 0 0;font-size:13px">Auto follows your phone's light or dark setting.</p></div>
-    <div class="card"><h2>Preferences</h2><label class="lbl" for="sCur">Currency symbol</label><input id="sCur" maxlength="3" value="${esc(S.settings.currency || '')}"><label class="lbl" for="sGoal">Net worth goal (optional)</label><input id="sGoal" inputmode="decimal" value="${S.settings.goal || ''}" placeholder="e.g. 500000"><button class="btn" data-act="savesettings">Save</button></div>
+    <div class="card"><h2>Preferences</h2><label class="lbl" for="sCur">Currency symbol</label><input id="sCur" maxlength="3" value="${esc(S.settings.currency || '')}"><label class="lbl" for="sGoal">Net worth goal (optional)</label>${mi('id="sGoal"', S.settings.goal || '', 'full', 'e.g. 500000')}<button class="btn" data-act="savesettings">Save</button></div>
     <div class="card"><h2>Import from your spreadsheet</h2><p class="muted">In Google Sheets: File → Download → Comma Separated Values (.csv). Then pick the file here. Works whether dates run across the top or down the side. Existing accounts are matched by name and history is merged.</p><button class="btn" data-act="importcsv">Choose CSV file</button></div>
     ${lockCard()}
     <div class="card"><h2>Backup</h2><p class="muted">Your data lives only on this device. Export a backup now and then, and use it to move to a new phone or computer.</p><button class="btn" data-act="export">Export backup</button><button class="btn ghost" data-act="importjson">Restore from backup</button></div>
@@ -315,11 +399,12 @@ function render() {
   applyTheme();
   $('#app').innerHTML = { home: viewHome, update: viewUpdate, accounts: viewAccounts, settings: viewSettings }[tab]();
   document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.go === tab));
-  if (tab === 'home') { const ser = series(); if (ser.length) { const L = ser[ser.length - 1]; const months = { '6M': 6, '1Y': 12, '3Y': 36, 'All': 0 }[range]; let pts = ser; if (months) { const p = L.date.split('-').map(Number); const cs = ymd(new Date(p[0], p[1] - 1 - months, p[2])); const f = ser.filter((x) => x.date >= cs); if (f.length >= 2) pts = f; } bindChart(pts); } }
+  if (tab === 'home') bindChart();
   if (tab === 'update') calcPreview();
 }
 document.addEventListener('click', (e) => {
   const th = e.target.closest('[data-theme-set]'); if (th) { S.settings.theme = th.dataset.themeSet; save(); render(); return; }
+  const cm = e.target.closest('[data-cmode]'); if (cm) { cmode = cm.dataset.cmode; render(); return; }
   const r = e.target.closest('[data-range]'); if (r) { range = r.dataset.range; render(); return; }
   const g = e.target.closest('[data-go]'); if (g) { tab = g.dataset.go; editId = null; render(); window.scrollTo(0, 0); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
