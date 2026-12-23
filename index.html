@@ -115,7 +115,7 @@ const uid = () => Math.random().toString(36).slice(2, 9);
 function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function today() { return ymd(new Date()); }
 function money(n, sign) { const c = (S.settings && S.settings.currency) || ''; const v = Math.round(Math.abs(n)).toLocaleString('en-GB'); return (n < 0 ? '-' : (sign && n > 0 ? '+' : '')) + c + v; }
-function compact(n) { const a = Math.abs(n), c = S.settings.currency || ''; const s = a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'm' : a >= 1e3 ? (a / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'k' : String(Math.round(a)); return (n < 0 ? '-' : '') + c + s; }
+function compact(n) { const a = Math.abs(n), c = S.settings.currency || ''; const s = (a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'm' : a >= 1e3 ? (a / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'k' : String(Math.round(a))).replace(/\.0([km])$/, '$1'); return (n < 0 ? '-' : '') + c + s; }
 function fdate(iso, short) { const p = iso.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('en-GB', short ? { month: 'short', year: '2-digit' } : { day: 'numeric', month: 'short', year: 'numeric' }); }
 function num(s) {
   s = String(s == null ? '' : s).trim();
@@ -144,6 +144,19 @@ function series() {
     out.push({ date: sn.date, assets, liab, net: assets - liab, bal, inv });
   }
   return out;
+}
+
+/* Round-number axis ticks (1, 2 or 5 x a power of ten), chosen from the visible range. */
+function niceTicks(lo, hi, target) {
+  const raw = (hi - lo) / (target || 4) || 1, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+  let step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * mag, ticks = [];
+  for (let tries = 0; tries < 4; tries++) {
+    ticks = [];
+    for (let k = Math.ceil(lo / step - 1e-9), e = Math.floor(hi / step + 1e-9); k <= e; k++) ticks.push(k * step);
+    if (ticks.length >= 2) break;
+    step /= 2;
+  }
+  return { ticks, step };
 }
 
 /* ---------- chart ---------- */
@@ -185,7 +198,7 @@ function chartSVG(pts) {
       quarterTicks += `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${H - pb}" y2="${H - pb + 3}" stroke="var(--muted)" stroke-width=".8"/><text x="${x.toFixed(1)}" y="${H - 6}" font-size="9" fill="var(--muted)" text-anchor="${anchor}">${monthNames[q]}</text>`;
     }
   }
-  const grid = [max, (max + min) / 2, min].map((v) => {
+  const grid = niceTicks(min, max, 4).ticks.map((v) => {
     const y = pt + (1 - (v - min) / (max - min)) * plotH;
     return `<line x1="0" x2="${W}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--line)" stroke-width="1"/><text x="${pl}" y="${(y - 3).toFixed(1)}" font-size="9" fill="var(--muted)">${compact(v)}</text>`;
   }).join('');
@@ -261,15 +274,16 @@ function barsSVG(rows, pm) {
   const W = 340, H = 190, pl = 34, pr = 6, pt = 14, pb = 36;
   const val = (r) => (pm ? r.pct : r.chg);
   let max = Math.max(0, ...rows.map(val)), min = Math.min(0, ...rows.map(val));
-  if (max === min) { max = 1; min = -1; }
+  if (max === min) { max = pm ? 1 : 1000; min = -max; }
   const pad = (max - min) * 0.12; if (max > 0) max += pad; if (min < 0) min -= pad;
   const plotW = W - pl - pr, plotH = H - pt - pb, n = rows.length, slot = plotW / n, bw = Math.min(26, slot * 0.64);
   const yAt = (v) => pt + (1 - (v - min) / (max - min)) * plotH, y0 = yAt(0);
   const xs = rows.map((_, i) => pl + slot * (i + 0.5));
   CH = { xs, W, slot, bars: true };
-  const axis = (v) => (pm ? (max - min < 6 ? v.toFixed(1) : String(Math.round(v))) + '%' : compact(v));
+  const nt = niceTicks(min, max, 4);
+  const axis = (v) => (pm ? (nt.step < 1 ? v.toFixed(1) : String(Math.round(v))) + '%' : compact(v));
   const seen = {}; let grid = '';
-  [max, 0, min].forEach((v) => {
+  nt.ticks.forEach((v) => {
     const y = yAt(v).toFixed(1); if (seen[y]) return; seen[y] = 1; const z = v === 0;
     grid += `<line x1="${pl}" x2="${W - pr}" y1="${y}" y2="${y}" stroke="${z ? 'var(--muted)' : 'var(--line)'}" stroke-opacity="${z ? 0.55 : 1}" stroke-width="1"/><text x="${pl - 5}" y="${(+y + 3).toFixed(1)}" font-size="9" fill="var(--muted)" text-anchor="end">${axis(v)}</text>`;
   });
@@ -328,7 +342,6 @@ function viewHome() {
   };
   return `<h1>Portfolio</h1><div class="card center"><div class="muted">As of ${fdate(L.date)}</div><div class="big">${money(L.net)}</div>${delta}</div>
     <div class="card"><div class="seg mb">${[['total', 'Total'], ['mom', 'MoM'], ['pct', 'MoM %']].map((m) => `<button data-cmode="${m[0]}" class="${cmode === m[0] ? 'on' : ''}">${m[1]}</button>`).join('')}</div><div id="tip"></div>${cmode === 'total' ? chartSVG(pts) : barsSVG(rows, cmode === 'pct')}<div class="chips">${chips}</div></div>
-    <div class="split"><div class="card"><h2>Assets</h2><div style="font-size:20px;font-weight:600">${money(L.assets)}</div></div><div class="card"><h2>Liabilities</h2><div style="font-size:20px;font-weight:600">${money(L.liab)}</div></div></div>
     ${perf}${goalCard}
     <div class="card"><h2>Where your assets are</h2>${catRows('asset', L.assets, '') || '<p class="muted">Nothing yet.</p>'}</div>
     ${L.liab ? `<div class="card"><h2>What you owe</h2>${catRows('liability', L.liab, 'l')}</div>` : ''}
